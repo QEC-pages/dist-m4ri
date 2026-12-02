@@ -659,10 +659,40 @@ Inspired by `sqetch` (arXiv:2607.28795, Appendix H) and the empirical convergenc
     `ub_witness` handoff with `wmin=w_lo` (0.17.5). Note: `dist_m4ri` currently emits `stop.code == "rw_converged"`
     only in `method=1` (not `method=3`), so `qec_cert`'s `skip_stage1_stern` optimization does not fire on Stage A yet
     (small optional follow-up if needed).
-  - [ ] **Internal `qec_cert` benchmark re-run (post-P0)**: re-compute the internal speed tests that involve
-    `qec_cert` (kept out of public `BENCHMARK.md`, under `scratch/internal_qec_cert/`): the 35-instance portfolio, the
-    $\tau_1 \times$ `use_ub`-gap grid of `engine="auto"` at `timeout` $\in \{15, 45, 180\}$ s, and block N3 of the
-    final benchmark (dropped from the 2026-11-24 run).
+  - [x] **Internal `qec_cert` benchmark re-run (post-P0)** (done 2026-12-01 with `qec_cert` 0.3.0 and `dist_m4ri`
+    0.17.5, kept out of the public `BENCHMARK.md`: `scratch/internal_qec_cert/bench_2026-12-01/`, `SUMMARY.md` and
+    `REPORT.md`; 934 runs, one at a time, fresh processes, no distance caches): the 35-instance portfolio (45 s, 64
+    threads, 3 seeds: `engine="off"` 26/35 in 344 s, `"cert"` 32/35 in 194 s, `"auto"` 32/35 in 199 s; the 20 easy
+    instances 0.09 s with `"auto"` against 0.43 s with `"cert"`), the $\tau_1 \times$ `use_ub`-gap grid of `"auto"` on
+    14 Stage-B instances at 15 / 45 / 180 s (13/14 at every timeout against 12/14 for `"cert"`; the smallest $\tau_1$
+    tested, 1 s, is the best at every timeout; the gap has no measurable effect), and N3 (11 hard instances, 600 s, 128
+    threads: `qec_cert` 10–500x faster than the binary alone; new brackets: $d = 16$ for the $T = 1$ double-gross DEM,
+    $[17, 21]$ for the `bb_360` circuit, $[22, 23]$ for `2bga_270_38_23`). Follow-ups: the next two items.
+- [ ] **`engine="auto"` after the internal benchmark of 2026-12-01** (`qec_cert` 0.3.0, item above):
+  - [ ] **Stage-A budget $\tau_1$**: lower the default from $\min(\max(2, T/10), 10)$ s to 1 s
+    (`_AUTO_STAGE1_MIN = _AUTO_STAGE1_MAX = 1.0`): on the 13 grid instances that `"auto"` certifies, 37.5 → 27.9 s at
+    15 s, 50.0 → 26.0 s at 45 s, and 69.9 → 26.1 s at 180 s (within 1–2 s of `"cert"`), while the inputs that the
+    binary certifies within 1 s still finish in Stage A (README, `--help`, and docstrings to update).
+  - [ ] **DEM fast path** (more than 25,000 raw error mechanisms: `qec_cert` first): re-tune the threshold, or replace
+    it by the two-stage path with $\tau_1 = 1$ s. It wins where the binary is slow (gross SI1000 circuit 5.1 s; the
+    binary $[9, 10]$ at 45 s) but loses where the binary certifies in 1–3 s (`mitten_270` hef 6.9 s against 2.9 s,
+    `mitten_150` custom 2.2 against 1.0 s, `bb_90` 1.8 against 1.1 s): a sweep of 10k / 25k / 50k / 100k on about 10
+    DEMs (20–40 min).
+  - [ ] **Stage-B handoff overhead on large symmetric codes**: from the Stage-A floor (`wmin = dmin_A`, `force_dom=1`,
+    and the codeword of Stage A), `qec_cert` took 10.2 s on `yarn_mitten_630` and 30.6 s on `yarn_mitten_780` (128
+    threads), against 4.0 s and 11.5 s from scratch (no slowdown on `bb_360` and `2bga_292`): find the parameter
+    responsible with direct `qec_cert.certify()` calls (e.g., symmetry handling with a floor or with `force_dom=1`).
+  - [ ] **Default engine**: `engine="auto"` as the default when `qec_cert` is importable (now `"dist_m4ri"`, the binary
+    alone), after the three items above. `"cert"` alone is not a good default: 0.3–0.4 s more per call on easy inputs
+    (the import of `qec_cert`), 1–4.5 s on small DEMs (`surf_d5` 4.5 s against 0.12 s), no codeword lists, and
+    $d > 64$ left open (`rep_d71_r6`: $[41, 71]$; `"auto"` certifies 71 in 1.7 s).
+  - [ ] **Public reference values**: the new brackets above (`qec_cert`: verified witnesses, unconditional lower bounds)
+    as external reference values in `benchmark/BENCHMARK.md` (Section 2.6 and the T3 table), once it is decided how
+    `qec_cert` results are cited publicly.
+- [ ] **For `qec-cert` (findings of the internal benchmark of 2026-12-01, to report)**: `import qec_cert` takes 0.43 s
+  (0.18 s on 2026-11-24), as `qec_cert.cache` imports `qec_cert.io`, which imports `scipy.io` (0.23 s); slower than
+  0.1.x on some small DEMs (`surf_d5` 4.5 s against 1.5 s, `mitten_270` hef 7.0 s against 4.1 s); `rep_d71_r6`
+  ($d = 71$) stops at $[41, 71]$ at every timeout; and the handoff overhead of the item above.
 - [ ] **Stage-5 canonicalization latency on inputs with many twin columns** (found with fix A3, 2026-11-24,
   `scratch/fixes_a3a4/A3_REPORT.md` §6 and `a3/verify/VERIFY.md`, check 5; no soundness issue): on
   `bb_72_r3_X_unmerged` ($180 \times 9180$, 6x unmerged twin columns, $|\mathcal{T}_3| = 653{,}688$), an RW step takes
